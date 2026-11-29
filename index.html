@@ -46,7 +46,12 @@
     .preview-card { background: #ffffff; border: 1px dashed #94a3b8; border-radius: 6px; padding: 8px 10px; margin-top: 6px; font-size: 11px; color: #334155; line-height: 1.5; }
     .form-group { margin-bottom: 12px; }
     .form-group label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 4px; color: #334155; }
-    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #ffffff; }
+    .form-group input:not([type="checkbox"]), .form-group select, .form-group textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #ffffff; }
+    .form-group select.placeholder-selected { color: #94a3b8; }
+    .form-group select option { color: #1e293b; }
+    .form-group select option[disabled] { color: #94a3b8; }
+    .member-check-label { display: flex !important; align-items: center; gap: 8px; font-size: 12px; font-weight: normal !important; margin-bottom: 6px; cursor: pointer; }
+    .member-check-label input[type="checkbox"] { width: auto; margin: 0; cursor: pointer; }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; border-top: 1px solid #e2e8f0; padding-top: 14px; }
     .kpi-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
@@ -202,8 +207,8 @@
               <p style="font-size:12px; color:#64748b;">CRM/MAシステム（NDMP-MAKET / customersテーブル）の最新顧客データをリアルタイム参照しています。</p>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
-              <button class="btn-outline" onclick="fetchAllData().then(() => renderClients())">🔄 最新データに更新</button>
-              <a href="https://crm-ma-system2.vercel.app/login" target="_blank" rel="noopener noreferrer" class="btn-crm">
+              <button class="btn-outline" onclick="refreshLatestCustomers()">🔄 最新データに更新</button>
+              <a href="https://crm-ma-system2.vercel.app/" target="_blank" rel="noopener noreferrer" class="btn-crm">
                 ↗ CRM/MAシステムで新規登録・編集する
               </a>
             </div>
@@ -211,6 +216,7 @@
 
           <div class="info-banner">
             <span>ℹ️ 排他制御・名刺OCR・自動ステップメールの整合性を保つため、顧客の新規登録・編集・削除は <b>CRM/MAシステム</b> 側で行います。</span>
+            <span id="clients-sync-status" style="font-size:11px; color:#0f766e; font-weight:600;"></span>
           </div>
 
           <input type="text" id="client-search-input" class="search-input" style="margin-bottom:12px;" placeholder="🔍 会社名・担当者名・事業内容で絞り込み..." oninput="renderClients()">
@@ -235,13 +241,13 @@
           <div class="card-header">
             <div>
               <h2 style="font-size:16px; font-weight:bold;">専門家マスタ（ITコーディネータ）</h2>
-              <p style="font-size:12px; color:#64748b;">DBに登録されている専門家マスタ一覧です。</p>
+              <p style="font-size:12px; color:#64748b;">DBに登録されている専門家マスタの一覧・新規登録・更新・削除を行います。</p>
             </div>
             <button class="btn-primary" onclick="openExpertModal()">+ 専門家を登録</button>
           </div>
           <table>
             <thead>
-              <tr><th>氏名 / 認定番号</th><th>所属 / 地域</th><th>得意領域・強み</th><th>操作</th></tr>
+              <tr><th>氏名 / 認定番号</th><th>所属 / 地域</th><th>得意領域・強み</th><th style="width:130px;">操作</th></tr>
             </thead>
             <tbody id="experts-tbody"></tbody>
           </table>
@@ -250,7 +256,7 @@
     </main>
   </div>
 
-  <!-- モーダル：支援案件の登録・編集（マスタリンク＋案件固有項目） -->
+  <!-- モーダル：支援案件の登録・編集 -->
   <div id="modal-project" class="modal-overlay" style="display:none;">
     <div class="modal-box">
       <h3 style="font-size:16px; font-weight:bold; margin-bottom:14px;" id="modal-project-title">新規支援案件の起票</h3>
@@ -261,11 +267,11 @@
         <div class="section-box">
           <div class="section-box-title">
             <span>🔗 1. 顧客マスタ連携（CRM/MAから参照）</span>
-            <a href="https://crm-ma-system2.vercel.app/login" target="_blank" rel="noopener noreferrer" style="color:#0f766e; text-decoration:none; font-size:11px;">↗ CRM/MAで顧客追加</a>
+            <a href="https://crm-ma-system2.vercel.app/" target="_blank" rel="noopener noreferrer" style="color:#0f766e; text-decoration:none; font-size:11px;">↗ CRM/MAで顧客追加</a>
           </div>
           <div class="form-group" style="margin-bottom:4px;">
             <label>支援先顧客を選択 <span style="color:#ef4444;">*</span></label>
-            <select id="prj-client" required onchange="updateCustomerPreview()"></select>
+            <select id="prj-client" required onchange="handleSelectPlaceholderColor(this); updateCustomerPreview();"></select>
           </div>
           <div id="prj-client-preview" class="preview-card"></div>
         </div>
@@ -277,12 +283,12 @@
           </div>
           <div class="form-group">
             <label>👑 プロジェクトリーダー (専門家) <span style="color:#ef4444;">*</span></label>
-            <select id="prj-leader" required onchange="updateExpertPreview()"></select>
+            <select id="prj-leader" required onchange="handleSelectPlaceholderColor(this); updateExpertPreview();"></select>
             <div id="prj-leader-preview" class="preview-card"></div>
           </div>
           <div class="form-group" style="margin-bottom:0;">
-            <label>👥 サポートメンバー専門家 (複数選択可)</label>
-            <div id="prj-members-box" style="border:1px solid #cbd5e1; border-radius:6px; padding:8px; max-height:110px; overflow-y:auto; background:#ffffff;"></div>
+            <label>👥 メンバー専門家 (複数選択)</label>
+            <div id="prj-members-box" style="border:1px solid #cbd5e1; border-radius:6px; padding:10px; max-height:120px; overflow-y:auto; background:#ffffff;"></div>
           </div>
         </div>
 
@@ -294,7 +300,7 @@
           <div class="form-row">
             <div class="form-group">
               <label>案件・プロジェクト名 <span style="color:#ef4444;">*</span></label>
-              <input type="text" id="prj-name" required placeholder="例: 生産管理システム刷新支援">
+              <input type="text" id="prj-name" required placeholder="例: 生産管理システム刷新およびDXグランドデザイン策定">
             </div>
             <div class="form-group">
               <label>支援ステータス <span style="color:#ef4444;">*</span></label>
@@ -330,7 +336,7 @@
 
         <div class="form-actions">
           <button type="button" class="btn-secondary" onclick="closeAllModals()">キャンセル</button>
-          <button type="submit" class="btn-primary" id="btn-save-project">DBへ保存する</button>
+          <button type="submit" class="btn-primary" id="btn-save-project">DBへ保存</button>
         </div>
       </form>
     </div>
@@ -377,17 +383,18 @@
     </div>
   </div>
 
-  <!-- モーダル：専門家登録 -->
+  <!-- モーダル：専門家登録・更新 -->
   <div id="modal-expert" class="modal-overlay" style="display:none;">
-    <div class="modal-box">
-      <h3 style="font-size:15px; font-weight:bold; margin-bottom:14px;">専門家（ITC）の登録</h3>
+    <div class="modal-box" style="max-width:480px;">
+      <h3 style="font-size:15px; font-weight:bold; margin-bottom:14px;" id="modal-expert-title">専門家（ITC）の登録</h3>
       <form onsubmit="handleSaveExpert(event)">
+        <input type="hidden" id="exp-id">
         <div class="form-group">
-          <label>氏名</label>
+          <label>氏名 <span style="color:#ef4444;">*</span></label>
           <input type="text" id="exp-name" required placeholder="例: 高橋 健二">
         </div>
         <div class="form-group">
-          <label>ITC認定番号</label>
+          <label>ITC認定番号 <span style="color:#ef4444;">*</span></label>
           <input type="text" id="exp-cert" required placeholder="例: 9000002026C">
         </div>
         <div class="form-group">
@@ -404,7 +411,7 @@
         </div>
         <div class="form-actions">
           <button type="button" class="btn-secondary" onclick="closeAllModals()">キャンセル</button>
-          <button type="submit" class="btn-primary">DBへ登録</button>
+          <button type="submit" class="btn-primary" id="btn-save-expert">DBへ登録</button>
         </div>
       </form>
     </div>
@@ -532,13 +539,22 @@
       }
     }
 
+    // プルダウン未選択時のグレーアウト文字色制御
+    function handleSelectPlaceholderColor(selectEl) {
+      if (!selectEl.value) {
+        selectEl.classList.add('placeholder-selected');
+      } else {
+        selectEl.classList.remove('placeholder-selected');
+      }
+    }
+
     // モーダル内の顧客マスタ情報プレビュー更新
     function updateCustomerPreview() {
       const box = document.getElementById('prj-client-preview');
       const cid = document.getElementById('prj-client').value;
       const c = dbData.customers.find(item => item.id === cid);
       if (!c) {
-        box.innerHTML = '<span style="color:#94a3b8;">顧客を選択するとCRM/MAマスタの詳細がここに表示されます</span>';
+        box.innerHTML = '<span style="color:#94a3b8;">例: 顧客を選択すると担当者・連絡先・事業概要がここに自動表示されます</span>';
         return;
       }
       const deptTitle = [c.department, c.title].filter(Boolean).join(' / ') || '-';
@@ -560,7 +576,7 @@
       const eid = Number(document.getElementById('prj-leader').value);
       const e = dbData.experts.find(item => item.id === eid);
       if (!e) {
-        box.innerHTML = '<span style="color:#94a3b8;">リーダーを選択すると専門家マスタの詳細がここに表示されます</span>';
+        box.innerHTML = '<span style="color:#94a3b8;">例: リーダーを選択すると認定番号・所属・得意領域がここに自動表示されます</span>';
         return;
       }
       const specs = (e.specialties && e.specialties.length > 0) ? e.specialties.join(' / ') : '未登録';
@@ -568,6 +584,29 @@
         <div><b>認定番号:</b> #${e.cert_number || '-'} ｜ <b>所属:</b> ${e.organization || '-'}（${e.prefecture || '-'}）</div>
         <div><b>得意領域:</b> ${specs}</div>
       `;
+    }
+
+    // 共有顧客マスタのみ最新データを再取得（タブ遷移時・更新ボタン押下時）
+    async function refreshLatestCustomers() {
+      if (!crmSupabaseClient) return;
+      const statusEl = document.getElementById('clients-sync-status');
+      if (statusEl) statusEl.textContent = '同期中...';
+
+      const resCust = await crmSupabaseClient.from('customers').select('*').order('company_name', { ascending: true });
+      if (resCust.error) {
+        if (statusEl) statusEl.textContent = '同期エラー';
+        alert('CRM/MA側（customers）からの最新データ取得に失敗しました:\n' + resCust.error.message);
+        return;
+      }
+      dbData.customers = resCust.data || [];
+      renderClients();
+      if (statusEl) {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        statusEl.textContent = `✓ 最新同期完了 (${hh}:${mm}:${ss} / ${dbData.customers.length}件)`;
+      }
     }
 
     async function fetchAllData() {
@@ -614,14 +653,17 @@
       renderProjects();
     }
 
-    function showTab(tabName) {
+    async function showTab(tabName) {
       ['projects', 'reports', 'clients', 'experts'].forEach(t => {
         document.getElementById('tab-' + t).style.display = (t === tabName) ? 'block' : 'none';
         document.getElementById('nav-' + t).className = (t === tabName) ? 'active' : '';
       });
       if (tabName === 'projects') renderProjects();
       if (tabName === 'reports') renderReports();
-      if (tabName === 'clients') renderClients();
+      if (tabName === 'clients') {
+        renderClients();
+        await refreshLatestCustomers();
+      }
       if (tabName === 'experts') renderExperts();
     }
 
@@ -839,14 +881,23 @@
     function renderExperts() {
       const tbody = document.getElementById('experts-tbody');
       tbody.innerHTML = '';
+      if (dbData.experts.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#94a3b8; padding:20px;">登録されている専門家はいません。「+ 専門家を登録」から追加してください。</td></tr>';
+        return;
+      }
       dbData.experts.forEach(e => {
         const badges = (e.specialties || []).map(s => `<span class="badge badge-slate">${s}</span>`).join('');
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><b>${e.name}</b><br><span style="font-size:11px; color:#64748b;">#${e.cert_number}</span></td>
+          <td><b>${e.name}</b><br><span style="font-size:11px; color:#64748b;">#${e.cert_number || '-'}</span></td>
           <td>${e.organization || '-'}<br><span style="font-size:11px; color:#64748b;">${e.prefecture || ''}</span></td>
-          <td>${badges}</td>
-          <td><button class="btn-danger" onclick="deleteExpert(${e.id})">削除</button></td>
+          <td>${badges || '<span style="font-size:11px; color:#94a3b8;">未登録</span>'}</td>
+          <td>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-outline" onclick="editExpert(${e.id})">編集</button>
+              <button class="btn-danger" onclick="deleteExpert(${e.id})">削除</button>
+            </div>
+          </td>
         `;
         tbody.appendChild(tr);
       });
@@ -867,16 +918,25 @@
       document.getElementById('prj-budget').value = '';
       document.getElementById('prj-planned-hours').value = '';
 
+      // 先頭にグレーアウトのプレースホルダー項目を入れ、リスト先頭の顧客が初期選択されないようにする
       const cSel = document.getElementById('prj-client');
-      cSel.innerHTML = dbData.customers.map(c => `<option value="${c.id}">${formatCustomerLabel(c)}</option>`).join('');
+      cSel.innerHTML =
+        `<option value="" disabled selected>例: 株式会社〇〇商事 / 山田 太郎（選択してください）</option>` +
+        dbData.customers.map(c => `<option value="${c.id}">${formatCustomerLabel(c)}</option>`).join('');
+      handleSelectPlaceholderColor(cSel);
 
+      // 先頭にグレーアウトのプレースホルダー項目を入れ、リスト先頭の専門家が初期選択されないようにする
       const lSel = document.getElementById('prj-leader');
-      lSel.innerHTML = dbData.experts.map(e => `<option value="${e.id}">${e.name} (#${e.cert_number || '-'})</option>`).join('');
+      lSel.innerHTML =
+        `<option value="" disabled selected>例: 佐藤 健一 (#9000002026A)（選択してください）</option>` +
+        dbData.experts.map(e => `<option value="${e.id}">${e.name} (#${e.cert_number || '-'})</option>`).join('');
+      handleSelectPlaceholderColor(lSel);
 
       const mBox = document.getElementById('prj-members-box');
       mBox.innerHTML = dbData.experts.map(e => `
-        <label style="display:block; font-size:12px; margin-bottom:4px;">
-          <input type="checkbox" name="prj-members" value="${e.id}"> <b>${e.name}</b> <span style="color:#64748b;">(${(e.specialties || []).join(', ') || '得意領域未登録'})</span>
+        <label class="member-check-label">
+          <input type="checkbox" name="prj-members" value="${e.id}">
+          <span><b>${e.name}</b> <span style="color:#64748b;">(${(e.specialties || []).join(', ') || '得意領域未登録'})</span></span>
         </label>
       `).join('');
 
@@ -900,17 +960,24 @@
       document.getElementById('prj-planned-hours').value = p.plannedHours !== undefined && p.plannedHours !== null ? p.plannedHours : '';
 
       const cSel = document.getElementById('prj-client');
-      cSel.innerHTML = dbData.customers.map(c => `<option value="${c.id}" ${c.id === p.clientId ? 'selected' : ''}>${formatCustomerLabel(c)}</option>`).join('');
+      cSel.innerHTML =
+        `<option value="" disabled ${!p.clientId ? 'selected' : ''}>例: 株式会社〇〇商事 / 山田 太郎（選択してください）</option>` +
+        dbData.customers.map(c => `<option value="${c.id}" ${c.id === p.clientId ? 'selected' : ''}>${formatCustomerLabel(c)}</option>`).join('');
+      handleSelectPlaceholderColor(cSel);
 
       const lSel = document.getElementById('prj-leader');
-      lSel.innerHTML = dbData.experts.map(e => `<option value="${e.id}" ${e.id === p.leaderId ? 'selected' : ''}>${e.name} (#${e.cert_number || '-'})</option>`).join('');
+      lSel.innerHTML =
+        `<option value="" disabled ${!p.leaderId ? 'selected' : ''}>例: 佐藤 健一 (#9000002026A)（選択してください）</option>` +
+        dbData.experts.map(e => `<option value="${e.id}" ${e.id === p.leaderId ? 'selected' : ''}>${e.name} (#${e.cert_number || '-'})</option>`).join('');
+      handleSelectPlaceholderColor(lSel);
 
       const mBox = document.getElementById('prj-members-box');
       mBox.innerHTML = dbData.experts.map(e => {
         const isChecked = (p.memberIds || []).includes(e.id);
         return `
-          <label style="display:block; font-size:12px; margin-bottom:4px;">
-            <input type="checkbox" name="prj-members" value="${e.id}" ${isChecked ? 'checked' : ''}> <b>${e.name}</b> <span style="color:#64748b;">(${(e.specialties || []).join(', ') || '得意領域未登録'})</span>
+          <label class="member-check-label">
+            <input type="checkbox" name="prj-members" value="${e.id}" ${isChecked ? 'checked' : ''}>
+            <span><b>${e.name}</b> <span style="color:#64748b;">(${(e.specialties || []).join(', ') || '得意領域未登録'})</span></span>
           </label>
         `;
       }).join('');
@@ -922,6 +989,11 @@
 
     async function handleSaveProject(e) {
       e.preventDefault();
+      const clientVal = document.getElementById('prj-client').value;
+      const leaderVal = document.getElementById('prj-leader').value;
+      if (!clientVal) { alert('支援先顧客を選択してください。'); return; }
+      if (!leaderVal) { alert('プロジェクトリーダーを選択してください。'); return; }
+
       const prjId = document.getElementById('prj-id').value;
       const mChecks = document.querySelectorAll('input[name="prj-members"]:checked');
       const mIds = Array.from(mChecks).map(c => Number(c.value));
@@ -929,14 +1001,14 @@
       const plannedHoursVal = document.getElementById('prj-planned-hours').value;
 
       const record = {
-        client_id: document.getElementById('prj-client').value,
+        client_id: clientVal,
         name: document.getElementById('prj-name').value,
         status: document.getElementById('prj-status').value,
         start_date: document.getElementById('prj-start').value,
         end_date: document.getElementById('prj-end').value || null,
         budget: budgetVal ? Number(budgetVal) : null,
         planned_hours: plannedHoursVal ? Number(plannedHoursVal) : null,
-        leader_id: Number(document.getElementById('prj-leader').value)
+        leader_id: Number(leaderVal)
       };
 
       if (prjId) {
@@ -1036,27 +1108,62 @@
       renderLogHistory(pId);
     }
 
+    // 専門家新規登録モーダルを開く
     function openExpertModal() {
+      document.getElementById('modal-expert-title').textContent = '専門家（ITC）の新規登録';
+      document.getElementById('btn-save-expert').textContent = 'DBへ登録';
+      document.getElementById('exp-id').value = '';
+      document.getElementById('exp-name').value = '';
+      document.getElementById('exp-cert').value = '';
+      document.getElementById('exp-org').value = '';
+      document.getElementById('exp-pref').value = '';
+      document.getElementById('exp-specs').value = '';
       document.getElementById('modal-expert').style.display = 'flex';
     }
+
+    // 専門家編集モーダルを開く
+    function editExpert(id) {
+      const exp = dbData.experts.find(e => e.id === id);
+      if (!exp) return;
+
+      document.getElementById('modal-expert-title').textContent = '専門家（ITC）情報の更新';
+      document.getElementById('btn-save-expert').textContent = '変更をDBへ保存';
+      document.getElementById('exp-id').value = exp.id;
+      document.getElementById('exp-name').value = exp.name || '';
+      document.getElementById('exp-cert').value = exp.cert_number || '';
+      document.getElementById('exp-org').value = exp.organization || '';
+      document.getElementById('exp-pref').value = exp.prefecture || '';
+      document.getElementById('exp-specs').value = (exp.specialties || []).join(', ');
+      document.getElementById('modal-expert').style.display = 'flex';
+    }
+
+    // 専門家新規登録・更新の保存処理
     async function handleSaveExpert(e) {
       e.preventDefault();
+      const expId = document.getElementById('exp-id').value;
       const specs = document.getElementById('exp-specs').value.split(',').map(s => s.trim()).filter(Boolean);
       const record = {
-        name: document.getElementById('exp-name').value,
-        cert_number: document.getElementById('exp-cert').value,
-        organization: document.getElementById('exp-org').value,
-        prefecture: document.getElementById('exp-pref').value,
+        name: document.getElementById('exp-name').value.trim(),
+        cert_number: document.getElementById('exp-cert').value.trim(),
+        organization: document.getElementById('exp-org').value.trim(),
+        prefecture: document.getElementById('exp-pref').value.trim(),
         specialties: specs,
         status: 'active'
       };
 
-      const { error } = await supabaseClient.from('experts').insert([record]);
-      if (error) { alert('専門家の登録に失敗しました: ' + error.message); return; }
+      if (expId) {
+        const { error } = await supabaseClient.from('experts').update(record).eq('id', Number(expId));
+        if (error) { alert('専門家情報の更新に失敗しました: ' + error.message); return; }
+      } else {
+        const { error } = await supabaseClient.from('experts').insert([record]);
+        if (error) { alert('専門家の登録に失敗しました: ' + error.message); return; }
+      }
+
       closeAllModals();
       await fetchAllData();
       renderExperts();
     }
+
     async function deleteExpert(id) {
       if (!confirm('この専門家を削除しますか？')) return;
       const { error } = await supabaseClient.from('experts').delete().eq('id', id);
